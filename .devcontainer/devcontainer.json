@@ -1,0 +1,8 @@
+{
+  "name": "Shiori Android",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "postCreateCommand": "./gradlew assembleDebug",
+  "remoteUser": "vscode"
+}
