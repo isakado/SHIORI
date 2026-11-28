@@ -15,17 +15,28 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 The Codespaces dev container installs JDK 17 and Android SDK Platform 36 /
 Build Tools 36.0.0. No emulator is required.
 
-## Phase 1 security boundary
+## Local memo storage and security
 
-The app declares no `INTERNET` or platform permissions. AndroidX adds an
-app-local signature permission to isolate internal dynamic receivers. The
-launcher activity is exported only because Android requires it for the
-launcher; it enables `FLAG_SECURE`. Android cloud backup and device transfer
-are disabled.
+Memo titles, content, categories, tags, favorite state, and timestamps are
+serialized together and encrypted with AES-GCM before being written to Room.
+The AES-256 key is created and protected by Android Keystore. Each database
+row stores only a random memo ID, the unique GCM IV, and ciphertext; the memo
+ID is authenticated as additional data. Search decrypts records in memory.
+Encryption or decryption failures are surfaced and never fall back to storing
+plaintext.
 
-Room currently contains only a metadata table; no user data is stored.
-Encrypted database storage and Keystore-backed key management must be
-completed and tested before adding any feature that persists personal
-information.
-This project does not yet implement notes, password storage, reminders, or
-notifications.
+The SQLite database is not encrypted as a whole; memo payloads are encrypted
+at the application layer. The app declares no `INTERNET` permission. Android
+cloud backup and device transfer are disabled, and the launcher activity
+enables `FLAG_SECURE`. AndroidX's internal signature permission and
+non-exported library components appear in the merged manifest.
+
+Password management, reminders, and notifications are not implemented.
+Password data is not stored. Do not add sensitive fields to Room without
+including them in the encrypted payload and reviewing the security design.
+
+Unit tests for memo encryption and payload encoding can be run with:
+
+```sh
+./gradlew testDebugUnitTest
+```
