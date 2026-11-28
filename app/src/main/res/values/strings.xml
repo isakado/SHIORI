@@ -74,4 +74,26 @@
     <string name="password_error_encryption">暗号化または復号に失敗し、処理を完了できませんでした。</string>
     <string name="password_error_database">端末内のデータベースを操作できませんでした。</string>
     <string name="password_error_invalid_data">保存データを読み取れません。データは変更されていません。</string>
+    <string name="reminder_title">期限</string>
+    <string name="reminder_add">＋ 追加</string>
+    <string name="reminder_search">期限名・メモを検索</string>
+    <string name="reminder_empty">期限はまだありません。</string>
+    <string name="reminder_no_results">検索条件に一致する期限はありません。</string>
+    <string name="reminder_add_title">期限を追加</string>
+    <string name="reminder_edit_title">期限を編集</string>
+    <string name="reminder_name_field">期限名</string>
+    <string name="reminder_note_field">メモ</string>
+    <string name="reminder_due_value">期限日: %1$s</string>
+    <string name="reminder_status_value">状態: %1$s</string>
+    <string name="reminder_completed">完了</string>
+    <string name="reminder_pending">未完了</string>
+    <string name="reminder_back">一覧へ戻る</string>
+    <string name="reminder_edit">編集</string>
+    <string name="reminder_delete">削除</string>
+    <string name="reminder_delete_title">期限を削除しますか？</string>
+    <string name="reminder_delete_prompt">「%1$s」を削除します。この操作は取り消せません。</string>
+    <string name="reminder_cancel">キャンセル</string>
+    <string name="reminder_save">保存</string>
+    <string name="reminder_error_title_required">期限名を入力してください。</string>
+    <string name="reminder_error_database">端末内のデータベースを操作できませんでした。</string>
 </resources>

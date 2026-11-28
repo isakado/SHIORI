@@ -41,6 +41,7 @@ import jp.isakado.shiori.data.local.AppDatabase
 import jp.isakado.shiori.data.model.Memo
 import jp.isakado.shiori.data.repository.MemoRepository
 import jp.isakado.shiori.data.repository.PasswordRepository
+import jp.isakado.shiori.data.repository.ReminderRepository
 import jp.isakado.shiori.data.security.MemoCipher
 import jp.isakado.shiori.data.security.PasswordCipher
 import jp.isakado.shiori.ui.memo.MemoScreen
@@ -49,6 +50,9 @@ import jp.isakado.shiori.ui.memo.MemoViewModelFactory
 import jp.isakado.shiori.ui.password.PasswordScreen
 import jp.isakado.shiori.ui.password.PasswordViewModel
 import jp.isakado.shiori.ui.password.PasswordViewModelFactory
+import jp.isakado.shiori.ui.reminder.ReminderScreen
+import jp.isakado.shiori.ui.reminder.ReminderViewModel
+import jp.isakado.shiori.ui.reminder.ReminderViewModelFactory
 import jp.isakado.shiori.ui.theme.ShioriTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -125,6 +129,14 @@ class MainActivity : ComponentActivity() {
                         PasswordViewModelFactory(passwordRepository)
                     },
                 )
+                val reminderRepository = remember(database) {
+                    ReminderRepository(database.reminderDao())
+                }
+                val reminderViewModel: ReminderViewModel = viewModel(
+                    factory = remember(reminderRepository) {
+                        ReminderViewModelFactory(reminderRepository)
+                    },
+                )
                 val memoState by memoViewModel.uiState.collectAsState()
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
                 Scaffold(
@@ -163,6 +175,7 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> MemoScreen(memoViewModel)
                             2 -> PasswordScreen(passwordViewModel)
+                            3 -> ReminderScreen(reminderViewModel)
                             4 -> SettingsScreen()
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
                         }
