@@ -4,6 +4,9 @@
     <string name="home_recent_memos">最近のメモ</string>
     <string name="home_no_memos">メモはまだありません。</string>
     <string name="home_open_memos">メモ一覧を開く</string>
+    <string name="home_export_memos">メモをエクスポート</string>
+    <string name="home_export_success">メモをエクスポートしました。</string>
+    <string name="home_export_error">メモをエクスポートできませんでした。</string>
     <string name="home_memo_count">%1$d 件</string>
     <string name="home_intro_label">— 日々の記録 —</string>
     <string name="home_saved_count_label">保存したメモ</string>

@@ -1,8 +1,11 @@
 package jp.isakado.shiori
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +44,12 @@ import jp.isakado.shiori.ui.memo.MemoScreen
 import jp.isakado.shiori.ui.memo.MemoViewModel
 import jp.isakado.shiori.ui.memo.MemoViewModelFactory
 import jp.isakado.shiori.ui.theme.ShioriTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private enum class MainTab(val label: String) {
     Home("ホーム"),
@@ -51,8 +60,44 @@ private enum class MainTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var memoExportLauncher: ActivityResultLauncher<String>
+    private var pendingMemoExportJson: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        memoExportLauncher = registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            val json = pendingMemoExportJson
+            pendingMemoExportJson = null
+            if (uri == null) return@registerForActivityResult
+            if (json == null) {
+                Toast.makeText(
+                    this,
+                    R.string.home_export_error,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@registerForActivityResult
+            }
+
+            try {
+                contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    if (writer == null) throw IOException("Could not open export destination.")
+                    writer.write(json)
+                }
+                Toast.makeText(
+                    this,
+                    R.string.home_export_success,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } catch (_: IOException) {
+                Toast.makeText(
+                    this,
+                    R.string.home_export_error,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_SECURE,
             android.view.WindowManager.LayoutParams.FLAG_SECURE,
@@ -93,6 +138,14 @@ class MainActivity : ComponentActivity() {
                                 recentMemos = memoState.memos.take(3),
                                 totalMemoCount = memoState.memos.size,
                                 onOpenMemos = { selectedTab = 1 },
+                                onExport = {
+                                    pendingMemoExportJson = buildMemoExportJson(memoState.memos)
+                                    val timestamp = SimpleDateFormat(
+                                        "yyyy-MM-dd_HHmmss",
+                                        Locale.getDefault(),
+                                    ).format(Date())
+                                    memoExportLauncher.launch("shiori-memos-$timestamp.json")
+                                },
                             )
                             1 -> MemoScreen(memoViewModel)
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
@@ -109,6 +162,7 @@ private fun HomeScreen(
     recentMemos: List<Memo>,
     totalMemoCount: Int,
     onOpenMemos: () -> Unit,
+    onExport: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -253,7 +307,35 @@ private fun HomeScreen(
         ) {
             Text(stringResource(R.string.home_open_memos))
         }
+        Button(
+            onClick = onExport,
+            enabled = recentMemos.isNotEmpty() || totalMemoCount > 0,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.home_export_memos))
+        }
     }
+}
+
+private fun buildMemoExportJson(memos: List<Memo>): String {
+    val memoArray = JSONArray()
+    memos.forEach { memo ->
+        memoArray.put(
+            JSONObject()
+                .put("id", memo.id)
+                .put("title", memo.title)
+                .put("content", memo.content)
+                .put("category", memo.category)
+                .put("isFavorite", memo.isFavorite)
+                .put("createdAt", memo.createdAt)
+                .put("updatedAt", memo.updatedAt),
+        )
+    }
+    return JSONObject()
+        .put("app", "SHIORI")
+        .put("exportedAt", System.currentTimeMillis())
+        .put("memos", memoArray)
+        .toString(2)
 }
 
 @androidx.compose.runtime.Composable

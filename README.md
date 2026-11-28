@@ -40,3 +40,8 @@ Unit tests for memo encryption and payload encoding can be run with:
 ```sh
 ./gradlew testDebugUnitTest
 ```
+
+## Export
+
+The home screen can export all memo titles, content, categories, favorite
+state, and timestamps as a JSON file through Android's system file picker.
