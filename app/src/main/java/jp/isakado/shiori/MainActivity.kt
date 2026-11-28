@@ -39,10 +39,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import jp.isakado.shiori.data.local.AppDatabase
 import jp.isakado.shiori.data.model.Memo
 import jp.isakado.shiori.data.repository.MemoRepository
+import jp.isakado.shiori.data.repository.PasswordRepository
 import jp.isakado.shiori.data.security.MemoCipher
+import jp.isakado.shiori.data.security.PasswordCipher
 import jp.isakado.shiori.ui.memo.MemoScreen
 import jp.isakado.shiori.ui.memo.MemoViewModel
 import jp.isakado.shiori.ui.memo.MemoViewModelFactory
+import jp.isakado.shiori.ui.password.PasswordScreen
+import jp.isakado.shiori.ui.password.PasswordViewModel
+import jp.isakado.shiori.ui.password.PasswordViewModelFactory
 import jp.isakado.shiori.ui.theme.ShioriTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,6 +116,14 @@ class MainActivity : ComponentActivity() {
                 val memoViewModel: MemoViewModel = viewModel(
                     factory = remember(repository) { MemoViewModelFactory(repository) },
                 )
+                val passwordRepository = remember(database) {
+                    PasswordRepository(database.passwordDao(), PasswordCipher())
+                }
+                val passwordViewModel: PasswordViewModel = viewModel(
+                    factory = remember(passwordRepository) {
+                        PasswordViewModelFactory(passwordRepository)
+                    },
+                )
                 val memoState by memoViewModel.uiState.collectAsState()
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
                 Scaffold(
@@ -148,6 +161,7 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                             1 -> MemoScreen(memoViewModel)
+                            2 -> PasswordScreen(passwordViewModel)
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
                         }
                     }

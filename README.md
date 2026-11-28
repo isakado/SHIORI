@@ -31,9 +31,10 @@ cloud backup and device transfer are disabled, and the launcher activity
 enables `FLAG_SECURE`. AndroidX's internal signature permission and
 non-exported library components appear in the merged manifest.
 
-Password management, reminders, and notifications are not implemented.
-Password data is not stored. Do not add sensitive fields to Room without
-including them in the encrypted payload and reviewing the security design.
+Password management uses a separate AES-GCM encrypted payload and Android
+Keystore key. Password entries are stored in the local Room database with
+only a random ID, IV, and ciphertext in each database row. Reminders and
+notifications are not implemented.
 
 Unit tests for memo encryption and payload encoding can be run with:
 

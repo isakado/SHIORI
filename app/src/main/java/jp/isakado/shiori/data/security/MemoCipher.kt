@@ -50,7 +50,9 @@ class MemoCipher(
     }
 }
 
-private class AndroidKeyStoreMemoKeyProvider : MemoKeyProvider {
+internal class AndroidKeyStoreMemoKeyProvider(
+    private val keyAlias: String = KEY_ALIAS,
+) : MemoKeyProvider {
     @Synchronized
     override fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE)
@@ -62,7 +64,7 @@ private class AndroidKeyStoreMemoKeyProvider : MemoKeyProvider {
             throw GeneralSecurityException("Unable to load Android Keystore.", error)
         }
 
-        val existingKey = keyStore.getKey(KEY_ALIAS, null)
+        val existingKey = keyStore.getKey(keyAlias, null)
         if (existingKey != null) {
             return existingKey as? SecretKey
                 ?: throw InvalidKeyException("Stored memo key is not an AES secret key.")
@@ -71,7 +73,7 @@ private class AndroidKeyStoreMemoKeyProvider : MemoKeyProvider {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
