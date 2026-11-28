@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Shiori</string>
-    <string name="app_title">しおり</string>
+    <string name="app_name">SHIORI（栞）</string>
+    <string name="app_title">SHIORI（栞）</string>
     <string name="home_recent_memos">最近のメモ</string>
     <string name="home_no_memos">メモはまだありません。</string>
     <string name="home_open_memos">メモ一覧を開く</string>
@@ -12,7 +12,7 @@
     <string name="home_tagline">忘れたくないことを、ここに。</string>
     <string name="memo_title">メモ</string>
     <string name="memo_add">＋ 追加</string>
-    <string name="memo_search">タイトル・本文・カテゴリ・タグを検索</string>
+    <string name="memo_search">タイトル・本文・カテゴリを検索</string>
     <string name="memo_empty">メモはまだありません。追加して保存できます。</string>
     <string name="memo_no_results">検索条件に一致するメモはありません。</string>
     <string name="memo_add_title">メモを追加</string>
@@ -20,14 +20,13 @@
     <string name="memo_title_field">タイトル</string>
     <string name="memo_content_field">本文</string>
     <string name="memo_category_field">カテゴリ</string>
-    <string name="memo_tags_field">タグ（「、」区切り）</string>
     <string name="memo_category_value">カテゴリ: %1$s</string>
+    <string name="memo_updated_value">更新日: %1$s</string>
     <string name="memo_no_content">内容はありません。</string>
     <string name="memo_back_to_list">← メモ一覧へ戻る</string>
     <string name="memo_favorite">お気に入り</string>
     <string name="memo_favorite_mark">★</string>
     <string name="memo_category_created_updated">%1$s ・ 作成 %2$s ・ 更新 %3$s</string>
-    <string name="memo_tags_value">タグ: %1$s</string>
     <string name="memo_edit">編集</string>
     <string name="memo_delete">削除</string>
     <string name="memo_delete_title">メモを削除しますか？</string>

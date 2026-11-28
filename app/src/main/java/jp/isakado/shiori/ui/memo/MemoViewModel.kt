@@ -83,7 +83,7 @@ class MemoViewModel(
                 memo.copy(
                     title = memo.title.trim(),
                     category = memo.category.trim().ifEmpty { "その他" },
-                    tags = memo.tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                    tags = emptyList(),
                     updatedAt = System.currentTimeMillis(),
                 ),
             )

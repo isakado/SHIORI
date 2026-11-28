@@ -62,7 +62,6 @@ fun MemoScreen(viewModel: MemoViewModel) {
                     memo.title,
                     memo.content,
                     memo.category,
-                    memo.tags.joinToString(" "),
                 ).any { it.contains(query, ignoreCase = true) }
             }
             .sortedByDescending(Memo::updatedAt)
@@ -256,13 +255,6 @@ private fun MemoCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (memo.tags.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.memo_tags_value, memo.tags.joinToString("、")),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -302,16 +294,17 @@ private fun MemoDetailScreen(
                     text = memo.content.ifBlank { stringResource(R.string.memo_no_content) },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (memo.tags.isNotEmpty()) {
-                    Text(
-                        text = stringResource(
-                            R.string.memo_tags_value,
-                            memo.tags.joinToString("、"),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        R.string.memo_updated_value,
+                        DateFormat.getDateTimeInstance(
+                            DateFormat.MEDIUM,
+                            DateFormat.SHORT,
+                        ).format(Date(memo.updatedAt)),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,7 +329,6 @@ private fun MemoEditorDialog(
     var title by remember(memo?.id) { mutableStateOf(memo?.title.orEmpty()) }
     var content by remember(memo?.id) { mutableStateOf(memo?.content.orEmpty()) }
     var category by remember(memo?.id) { mutableStateOf(memo?.category ?: "その他") }
-    var tags by remember(memo?.id) { mutableStateOf(memo?.tags?.joinToString("、").orEmpty()) }
     var favorite by remember(memo?.id) { mutableStateOf(memo?.isFavorite ?: false) }
 
     AlertDialog(
@@ -377,13 +369,6 @@ private fun MemoEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text(stringResource(R.string.memo_tags_field)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = favorite,
@@ -405,9 +390,7 @@ private fun MemoEditorDialog(
                             title = title,
                             content = content,
                             category = category,
-                            tags = tags.split(',', '，', '、')
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() },
+                            tags = emptyList(),
                             isFavorite = favorite,
                             createdAt = memo?.createdAt ?: now,
                             updatedAt = now,
