@@ -363,13 +363,7 @@ private fun PlaceholderScreen(tab: MainTab) {
     ) {
         Text(tab.label, style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = stringResource(
-                if (tab == MainTab.Passwords) {
-                    R.string.password_feature_not_implemented
-                } else {
-                    R.string.feature_not_implemented
-                },
-            ),
+            text = stringResource(R.string.feature_not_implemented),
             modifier = Modifier.padding(top = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

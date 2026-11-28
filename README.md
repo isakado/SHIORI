@@ -17,7 +17,7 @@ Build Tools 36.0.0. No emulator is required.
 
 ## Local memo storage and security
 
-Memo titles, content, categories, tags, favorite state, and timestamps are
+Memo titles, content, categories, favorite state, and timestamps are
 serialized together and encrypted with AES-GCM before being written to Room.
 The AES-256 key is created and protected by Android Keystore. Each database
 row stores only a random memo ID, the unique GCM IV, and ciphertext; the memo
