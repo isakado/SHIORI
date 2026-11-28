@@ -3,6 +3,7 @@ package jp.isakado.shiori.ui.password
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,8 +40,6 @@ import androidx.compose.ui.unit.dp
 import jp.isakado.shiori.R
 import jp.isakado.shiori.data.model.PasswordEntry
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 import java.util.UUID
 
 @Composable
@@ -50,6 +49,14 @@ fun PasswordScreen(viewModel: PasswordViewModel) {
     var editorOpen by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<PasswordEntry?>(null) }
     var pendingDeletion by remember { mutableStateOf<PasswordEntry?>(null) }
+    var selectedEntryId by remember { mutableStateOf<String?>(null) }
+
+    val selectedEntry = remember(state.entries, selectedEntryId) {
+        state.entries.firstOrNull { it.id == selectedEntryId }
+    }
+    if (selectedEntryId != null && selectedEntry == null && !state.isLoading) {
+        selectedEntryId = null
+    }
 
     val query = state.searchQuery.trim()
     val visibleEntries = remember(state.entries, query) {
@@ -63,58 +70,66 @@ fun PasswordScreen(viewModel: PasswordViewModel) {
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.password_title),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Button(onClick = {
+    if (selectedEntry != null) {
+        PasswordDetail(
+            entry = selectedEntry,
+            onBack = { selectedEntryId = null },
+            onEdit = {
                 viewModel.clearError()
-                editingEntry = null
+                editingEntry = selectedEntry
                 editorOpen = true
-            }) {
-                Text(stringResource(R.string.password_add))
-            }
-        }
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = viewModel::setSearchQuery,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.password_search)) },
-            singleLine = true,
+            },
+            onDelete = { pendingDeletion = selectedEntry },
         )
-        when {
-            state.isLoading -> CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            visibleEntries.isEmpty() -> Text(
-                text = stringResource(
-                    if (query.isEmpty()) R.string.password_empty else R.string.password_no_results,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                items(visibleEntries, key = PasswordEntry::id) { entry ->
-                    PasswordCard(
-                        entry = entry,
-                        onEdit = {
-                            viewModel.clearError()
-                            editingEntry = entry
-                            editorOpen = true
-                        },
-                        onDelete = { pendingDeletion = entry },
-                    )
+                Text(
+                    text = stringResource(R.string.password_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Button(onClick = {
+                    viewModel.clearError()
+                    editingEntry = null
+                    editorOpen = true
+                }) {
+                    Text(stringResource(R.string.password_add))
+                }
+            }
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = viewModel::setSearchQuery,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.password_search)) },
+                singleLine = true,
+            )
+            when {
+                state.isLoading -> CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                visibleEntries.isEmpty() -> Text(
+                    text = stringResource(
+                        if (query.isEmpty()) R.string.password_empty else R.string.password_no_results,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(visibleEntries, key = PasswordEntry::id) { entry ->
+                        PasswordCard(
+                            entry = entry,
+                            onOpen = { selectedEntryId = entry.id },
+                        )
+                    }
                 }
             }
         }
@@ -168,54 +183,66 @@ fun PasswordScreen(viewModel: PasswordViewModel) {
 @Composable
 private fun PasswordCard(
     entry: PasswordEntry,
+    onOpen: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+    ) {
+        Text(
+            text = entry.title,
+            modifier = Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PasswordDetail(
+    entry: PasswordEntry,
+    onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     var passwordVisible by remember(entry.id) { mutableStateOf(false) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start,
         ) {
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (entry.username.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.password_username_value, entry.username),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            TextButton(onClick = onBack) {
+                Text(stringResource(R.string.password_back))
             }
-            Text(
-                text = if (passwordVisible) entry.password else "••••••••",
-                style = MaterialTheme.typography.bodyLarge,
+        }
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.headlineMedium,
+        )
+
+        if (entry.username.isNotBlank()) {
+            PasswordCopyCard(
+                label = stringResource(R.string.password_username_field),
+                value = entry.username,
+                onCopy = { copyText(context, entry.username) },
             )
-            if (entry.url.isNotBlank()) {
-                Text(
-                    text = entry.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = stringResource(
-                    R.string.password_updated_value,
-                    DateFormat.getDateTimeInstance(
-                        DateFormat.MEDIUM,
-                        DateFormat.SHORT,
-                    ).format(Date(entry.updatedAt)),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        }
+        PasswordCopyCard(
+            label = stringResource(R.string.password_password_field),
+            value = if (passwordVisible) entry.password else "••••••••",
+            onCopy = { copyText(context, entry.password) },
+            trailing = {
                 TextButton(onClick = { passwordVisible = !passwordVisible }) {
                     Text(
                         stringResource(
@@ -223,19 +250,75 @@ private fun PasswordCard(
                         ),
                     )
                 }
-                TextButton(onClick = {
-                    copyPassword(context, entry.password)
-                }) { Text(stringResource(R.string.password_copy)) }
-                TextButton(onClick = onEdit) { Text(stringResource(R.string.password_edit)) }
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.password_delete)) }
+            },
+        )
+        if (entry.url.isNotBlank()) {
+            PasswordCopyCard(
+                label = stringResource(R.string.password_url_field),
+                value = entry.url,
+                onCopy = { copyText(context, entry.url) },
+            )
+        }
+        if (entry.note.isNotBlank()) {
+            PasswordCopyCard(
+                label = stringResource(R.string.password_note_field),
+                value = entry.note,
+                onCopy = { copyText(context, entry.note) },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onEdit,
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.password_edit)) }
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.password_delete)) }
+        }
+    }
+}
+
+@Composable
+private fun PasswordCopyCard(
+    label: String,
+    value: String,
+    onCopy: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onCopy),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = value,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                trailing?.invoke()
             }
         }
     }
 }
 
-private fun copyPassword(context: Context, password: String) {
+private fun copyText(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("SHIORI password", password))
+    clipboard.setPrimaryClip(ClipData.newPlainText("SHIORI", text))
 }
 
 @Composable

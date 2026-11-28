@@ -46,6 +46,7 @@
     <string name="password_title">パスワード</string>
     <string name="password_add">＋ 追加</string>
     <string name="password_search">サービス・ユーザー名・URL・メモを検索</string>
+    <string name="password_back">戻る</string>
     <string name="password_empty">パスワードはまだありません。</string>
     <string name="password_no_results">検索条件に一致するパスワードはありません。</string>
     <string name="password_add_title">パスワードを追加</string>
