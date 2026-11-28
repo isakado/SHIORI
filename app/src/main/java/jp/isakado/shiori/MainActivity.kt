@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> MemoScreen(memoViewModel)
                             2 -> PasswordScreen(passwordViewModel)
+                            4 -> SettingsScreen()
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
                         }
                     }
@@ -338,6 +340,47 @@ private fun buildMemoExportJson(memos: List<Memo>): String {
         .put("exportedAt", System.currentTimeMillis())
         .put("memos", memoArray)
         .toString(2)
+}
+
+@androidx.compose.runtime.Composable
+private fun SettingsScreen() {
+    val context = LocalContext.current
+    val versionName = try {
+        context.packageManager
+            .getPackageInfo(context.packageName, 0)
+            .versionName
+            ?: "-"
+    } catch (_: Exception) {
+        "-"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_title),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_version),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = versionName,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
 }
 
 @androidx.compose.runtime.Composable

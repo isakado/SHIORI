@@ -149,6 +149,9 @@ fun PasswordScreen(viewModel: PasswordViewModel) {
                     if (viewModel.save(entry)) {
                         editorOpen = false
                         editingEntry = null
+                        if (selectedEntry != null) {
+                            selectedEntryId = null
+                        }
                     }
                 }
             },

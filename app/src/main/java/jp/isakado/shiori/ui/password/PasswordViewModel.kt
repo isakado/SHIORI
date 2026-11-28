@@ -82,18 +82,22 @@ class PasswordViewModel(
 
         mutableUiState.update { it.copy(isSaving = true, error = null) }
         return try {
-            repository.save(
-                entry.copy(
-                    title = entry.title.trim(),
-                    username = entry.username.trim(),
-                    password = entry.password,
-                    url = entry.url.trim(),
-                    note = entry.note.trim(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
+            val savedEntry = entry.copy(
+                title = entry.title.trim(),
+                username = entry.username.trim(),
+                password = entry.password,
+                url = entry.url.trim(),
+                note = entry.note.trim(),
+                updatedAt = System.currentTimeMillis(),
             )
-            mutableUiState.update { it.copy(isSaving = false, error = null) }
-            retryLoading()
+            repository.save(savedEntry)
+            mutableUiState.update { state ->
+                val entries = state.entries
+                    .filterNot { it.id == savedEntry.id }
+                    .plus(savedEntry)
+                    .sortedByDescending(PasswordEntry::updatedAt)
+                state.copy(entries = entries, isSaving = false, error = null)
+            }
             true
         } catch (error: MemoStorageException) {
             mutableUiState.update {
@@ -107,8 +111,13 @@ class PasswordViewModel(
         mutableUiState.update { it.copy(isSaving = true, error = null) }
         return try {
             repository.delete(id)
-            mutableUiState.update { it.copy(isSaving = false, error = null) }
-            retryLoading()
+            mutableUiState.update { state ->
+                state.copy(
+                    entries = state.entries.filterNot { it.id == id },
+                    isSaving = false,
+                    error = null,
+                )
+            }
             true
         } catch (error: MemoStorageException) {
             mutableUiState.update {
