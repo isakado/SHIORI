@@ -46,12 +46,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import jp.isakado.shiori.data.local.AppDatabase
 import jp.isakado.shiori.data.model.Memo
+import jp.isakado.shiori.data.model.Recipe
 import jp.isakado.shiori.data.model.Reminder
 import jp.isakado.shiori.data.repository.MemoRepository
 import jp.isakado.shiori.data.repository.PasswordRepository
+import jp.isakado.shiori.data.repository.RecipeRepository
 import jp.isakado.shiori.data.repository.ReminderRepository
 import jp.isakado.shiori.data.security.MemoCipher
 import jp.isakado.shiori.data.security.PasswordCipher
+import jp.isakado.shiori.data.security.RecipeCipher
 import jp.isakado.shiori.notification.ReminderNotificationScheduler
 import jp.isakado.shiori.ui.memo.MemoScreen
 import jp.isakado.shiori.ui.memo.MemoViewModel
@@ -59,6 +62,9 @@ import jp.isakado.shiori.ui.memo.MemoViewModelFactory
 import jp.isakado.shiori.ui.password.PasswordScreen
 import jp.isakado.shiori.ui.password.PasswordViewModel
 import jp.isakado.shiori.ui.password.PasswordViewModelFactory
+import jp.isakado.shiori.ui.recipe.RecipeScreen
+import jp.isakado.shiori.ui.recipe.RecipeViewModel
+import jp.isakado.shiori.ui.recipe.RecipeViewModelFactory
 import jp.isakado.shiori.ui.reminder.ReminderScreen
 import jp.isakado.shiori.ui.reminder.ReminderViewModel
 import jp.isakado.shiori.ui.reminder.ReminderViewModelFactory
@@ -78,6 +84,7 @@ private enum class MainTab(val label: String) {
     Passwords("パスワード"),
     Reminders("期限"),
     Settings("設定"),
+    Recipes("レシピ"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -148,8 +155,17 @@ class MainActivity : ComponentActivity() {
                         ReminderViewModelFactory(reminderRepository)
                     },
                 )
+                val recipeRepository = remember(database) {
+                    RecipeRepository(database.recipeDao(), RecipeCipher())
+                }
+                val recipeViewModel: RecipeViewModel = viewModel(
+                    factory = remember(recipeRepository) {
+                        RecipeViewModelFactory(recipeRepository)
+                    },
+                )
                 val memoState by memoViewModel.uiState.collectAsState()
                 val reminderState by reminderViewModel.uiState.collectAsState()
+                val recipeState by recipeViewModel.uiState.collectAsState()
                 val reminderNotificationScheduler = remember {
                     ReminderNotificationScheduler(applicationContext)
                 }
@@ -190,9 +206,12 @@ class MainActivity : ComponentActivity() {
                             0 -> HomeScreen(
                                 recentMemos = memoState.memos.take(3),
                                 totalMemoCount = memoState.memos.size,
+                                recentRecipes = recipeState.recipes.take(3),
+                                totalRecipeCount = recipeState.recipes.size,
                                 upcomingReminders = selectHomeReminders(reminderState.reminders),
                                 isLoadingReminders = reminderState.isLoading,
                                 onOpenMemos = { selectedTab = 1 },
+                                onOpenRecipes = { selectedTab = 5 },
                                 onOpenReminders = { selectedTab = 3 },
                                 onExport = {
                                     pendingMemoExportJson = buildMemoExportJson(memoState.memos)
@@ -221,6 +240,7 @@ class MainActivity : ComponentActivity() {
                                         .apply()
                                 },
                             )
+                            5 -> RecipeScreen(recipeViewModel)
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
                         }
                     }
@@ -295,9 +315,12 @@ private fun homeReminderDateLabel(context: Context, reminder: Reminder): String 
 private fun HomeScreen(
     recentMemos: List<Memo>,
     totalMemoCount: Int,
+    recentRecipes: List<Recipe>,
+    totalRecipeCount: Int,
     upcomingReminders: List<Reminder>,
     isLoadingReminders: Boolean,
     onOpenMemos: () -> Unit,
+    onOpenRecipes: () -> Unit,
     onOpenReminders: () -> Unit,
     onExport: () -> Unit,
 ) {
@@ -373,6 +396,46 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+        }
+
+        Card(
+            onClick = onOpenRecipes,
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.home_recipe_menu),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    stringResource(R.string.home_recipe_count, totalRecipeCount),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    stringResource(R.string.home_recipe_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                if (recentRecipes.isNotEmpty()) {
+                    Text(
+                        recentRecipes.joinToString(" ・ ") { it.title },
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    stringResource(R.string.home_open_recipes),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
 
