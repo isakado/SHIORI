@@ -1,28 +1,46 @@
 package jp.isakado.shiori.ui.reminder
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +52,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import jp.isakado.shiori.R
 import jp.isakado.shiori.data.model.Reminder
 import kotlinx.coroutines.launch
 import java.text.DateFormat
+import java.text.DateFormatSymbols
 import java.util.Calendar
 import java.util.Date
 import java.util.UUID
@@ -48,11 +71,37 @@ import java.util.UUID
 fun ReminderScreen(viewModel: ReminderViewModel) {
     val state by viewModel.uiState.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationAccessEnabled by remember {
+        mutableStateOf(hasNotificationAccess(context))
+    }
+    var notificationPermissionDenied by remember { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationPermissionDenied = !granted
+        notificationAccessEnabled = hasNotificationAccess(context)
+    }
     var editorOpen by remember { mutableStateOf(false) }
     var editingReminder by remember { mutableStateOf<Reminder?>(null) }
     var pendingDeletion by remember { mutableStateOf<Reminder?>(null) }
     var selectedReminderId by remember { mutableStateOf<String?>(null) }
+    var calendarView by remember { mutableStateOf(false) }
+    var displayedMonth by remember { mutableStateOf(startOfMonth()) }
+    var selectedDate by remember { mutableStateOf(startOfToday()) }
+    var newReminderDueAt by remember { mutableStateOf(startOfToday()) }
     val selectedReminder = state.reminders.firstOrNull { it.id == selectedReminderId }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccessEnabled = hasNotificationAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     BackHandler(enabled = selectedReminder != null) {
         selectedReminderId = null
@@ -84,42 +133,121 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
                 Button(onClick = {
                     viewModel.clearError()
                     editingReminder = null
+                    newReminderDueAt = if (calendarView) selectedDate else startOfToday()
                     editorOpen = true
                 }) {
                     Text(stringResource(R.string.reminder_add))
                 }
             }
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::setSearchQuery,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.reminder_search)) },
-                singleLine = true,
-            )
-            when {
-                state.isLoading -> CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                FilterChip(
+                    selected = !calendarView,
+                    onClick = { calendarView = false },
+                    label = { Text(stringResource(R.string.reminder_list_view)) },
                 )
-                visibleReminders.isEmpty() -> Text(
-                    text = stringResource(
-                        if (query.isEmpty()) R.string.reminder_empty else R.string.reminder_no_results,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(modifier = Modifier.size(8.dp))
+                FilterChip(
+                    selected = calendarView,
+                    onClick = { calendarView = true },
+                    label = { Text(stringResource(R.string.reminder_calendar_view)) },
                 )
-                else -> LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(visibleReminders, key = Reminder::id) { reminder ->
-                        ReminderCard(
-                            reminder = reminder,
-                            onOpen = { selectedReminderId = reminder.id },
-                            onToggleCompleted = {
-                                coroutineScope.launch {
-                                    viewModel.save(reminder.copy(isCompleted = !reminder.isCompleted))
+            }
+            if (!notificationAccessEnabled) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.reminder_notification_permission_message),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(
+                            onClick = {
+                                if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                    PackageManager.PERMISSION_GRANTED &&
+                                    !notificationPermissionDenied
+                                ) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                } else {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                                    )
                                 }
                             },
-                        )
+                        ) {
+                            Text(stringResource(R.string.reminder_notification_permission_action))
+                        }
+                    }
+                }
+            }
+            if (calendarView) {
+                ReminderCalendar(
+                    reminders = state.reminders,
+                    isLoading = state.isLoading,
+                    displayedMonth = displayedMonth,
+                    selectedDate = selectedDate,
+                    modifier = Modifier.weight(1f),
+                    onSelectDate = { selectedDate = it },
+                    onChangeMonth = { offset ->
+                        val updatedMonth = shiftMonth(displayedMonth, offset)
+                        displayedMonth = updatedMonth
+                        selectedDate = updatedMonth
+                    },
+                    onToday = {
+                        displayedMonth = startOfMonth()
+                        selectedDate = startOfToday()
+                    },
+                    onOpenReminder = { selectedReminderId = it.id },
+                    onToggleCompleted = { reminder ->
+                        coroutineScope.launch {
+                            viewModel.save(reminder.copy(isCompleted = !reminder.isCompleted))
+                        }
+                    },
+                )
+            } else {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.reminder_search)) },
+                    singleLine = true,
+                )
+                when {
+                    state.isLoading -> CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    visibleReminders.isEmpty() -> Text(
+                        text = stringResource(
+                            if (query.isEmpty()) R.string.reminder_empty else R.string.reminder_no_results,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(visibleReminders, key = Reminder::id) { reminder ->
+                            ReminderCard(
+                                reminder = reminder,
+                                onOpen = { selectedReminderId = reminder.id },
+                                onToggleCompleted = {
+                                    coroutineScope.launch {
+                                        viewModel.save(reminder.copy(isCompleted = !reminder.isCompleted))
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -140,6 +268,7 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
     if (editorOpen) {
         ReminderEditorDialog(
             reminder = editingReminder,
+            initialDueAt = newReminderDueAt,
             isSaving = state.isSaving,
             error = state.error,
             onDismiss = {
@@ -183,6 +312,213 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ReminderCalendar(
+    reminders: List<Reminder>,
+    isLoading: Boolean,
+    displayedMonth: Long,
+    selectedDate: Long,
+    modifier: Modifier = Modifier,
+    onSelectDate: (Long) -> Unit,
+    onChangeMonth: (Int) -> Unit,
+    onToday: () -> Unit,
+    onOpenReminder: (Reminder) -> Unit,
+    onToggleCompleted: (Reminder) -> Unit,
+) {
+    val calendar = Calendar.getInstance().apply { timeInMillis = displayedMonth }
+    val dayCells = remember(displayedMonth) { monthDayCells(displayedMonth) }
+    val remindersByDate = remember(reminders) {
+        reminders.groupBy { startOfDay(it.dueAt) }
+    }
+    val selectedReminders = remember(reminders, selectedDate) {
+        reminders
+            .filter { startOfDay(it.dueAt) == selectedDate }
+            .sortedWith(compareBy<Reminder> { it.isCompleted }.thenBy { it.title })
+    }
+    val weekdays = remember {
+        val firstDayOfWeek = Calendar.getInstance().firstDayOfWeek
+        val shortWeekdays = DateFormatSymbols.getInstance().shortWeekdays
+        List(7) { index ->
+            shortWeekdays[(firstDayOfWeek - 1 + index) % 7 + 1]
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = { onChangeMonth(-1) }) {
+                Text(stringResource(R.string.reminder_calendar_previous_month))
+            }
+            Text(
+                text = stringResource(
+                    R.string.reminder_calendar_month,
+                    calendar.get(Calendar.YEAR),
+                    calendar.get(Calendar.MONTH) + 1,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onToday) {
+                    Text(stringResource(R.string.reminder_calendar_today))
+                }
+                TextButton(onClick = { onChangeMonth(1) }) {
+                    Text(stringResource(R.string.reminder_calendar_next_month))
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekdays.forEach { weekday ->
+                Text(
+                    text = weekday,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        dayCells.chunked(7).forEach { week ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                week.forEach { day ->
+                    if (day == null) {
+                        Spacer(modifier = Modifier.weight(1f).height(40.dp))
+                    } else {
+                        val dayTimestamp = startOfDay(
+                            Calendar.getInstance().apply {
+                                timeInMillis = displayedMonth
+                                set(Calendar.DAY_OF_MONTH, day)
+                            }.timeInMillis,
+                        )
+                        val dayReminders = remindersByDate[dayTimestamp].orEmpty()
+                        val isSelected = dayTimestamp == selectedDate
+                        val isToday = dayTimestamp == startOfToday()
+                        val backgroundColor = when {
+                            isSelected -> MaterialTheme.colorScheme.primaryContainer
+                            isToday -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> MaterialTheme.colorScheme.surface
+                        }
+                        Card(
+                            onClick = { onSelectDate(dayTimestamp) },
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = backgroundColor,
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = day.toString(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Row(
+                                    modifier = Modifier.height(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    if (dayReminders.any { !it.isCompleted }) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.primary,
+                                                    CircleShape,
+                                                ),
+                                        )
+                                    }
+                                    if (dayReminders.any(Reminder::isCompleted)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.secondary,
+                                                    CircleShape,
+                                                ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
+                Text(
+                    stringResource(R.string.reminder_calendar_pending),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(MaterialTheme.colorScheme.secondary, CircleShape),
+                )
+                Text(
+                    stringResource(R.string.reminder_calendar_completed),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                R.string.reminder_calendar_selected_date,
+                formatDate(selectedDate),
+            ),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        when {
+            isLoading -> CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            selectedReminders.isEmpty() -> Text(
+                text = stringResource(R.string.reminder_calendar_no_reminders),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(selectedReminders, key = Reminder::id) { reminder ->
+                    ReminderCard(
+                        reminder = reminder,
+                        onOpen = { onOpenReminder(reminder) },
+                        onToggleCompleted = { onToggleCompleted(reminder) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -296,6 +632,7 @@ private fun ReminderDetail(
 @Composable
 private fun ReminderEditorDialog(
     reminder: Reminder?,
+    initialDueAt: Long,
     isSaving: Boolean,
     error: ReminderUiError?,
     onDismiss: () -> Unit,
@@ -304,7 +641,7 @@ private fun ReminderEditorDialog(
     val context = LocalContext.current
     var title by remember(reminder?.id) { mutableStateOf(reminder?.title.orEmpty()) }
     var dueAt by remember(reminder?.id) {
-        mutableStateOf(reminder?.dueAt ?: startOfToday())
+        mutableStateOf(reminder?.dueAt ?: initialDueAt)
     }
     var note by remember(reminder?.id) { mutableStateOf(reminder?.note.orEmpty()) }
     var completed by remember(reminder?.id) {
@@ -408,6 +745,57 @@ private fun ReminderEditorDialog(
 
 private fun startOfToday(): Long =
     Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun hasNotificationAccess(context: Context): Boolean {
+    val hasRuntimePermission =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    return hasRuntimePermission &&
+        context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+}
+
+private fun startOfMonth(): Long =
+    Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun shiftMonth(month: Long, offset: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = month
+        add(Calendar.MONTH, offset)
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+internal fun monthDayCells(
+    month: Long,
+    firstDayOfWeek: Int = Calendar.getInstance().firstDayOfWeek,
+): List<Int?> {
+    val calendar = Calendar.getInstance().apply { timeInMillis = month }
+    val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val leadingDays = (calendar.get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7
+    val cellCount = ((leadingDays + daysInMonth + 6) / 7) * 7
+    return List(cellCount) { index ->
+        (index - leadingDays + 1).takeIf { it in 1..daysInMonth }
+    }
+}
+
+private fun startOfDay(milliseconds: Long): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = milliseconds
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)

@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,11 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import jp.isakado.shiori.data.local.AppDatabase
 import jp.isakado.shiori.data.model.Memo
+import jp.isakado.shiori.data.model.Reminder
 import jp.isakado.shiori.data.repository.MemoRepository
 import jp.isakado.shiori.data.repository.PasswordRepository
 import jp.isakado.shiori.data.repository.ReminderRepository
 import jp.isakado.shiori.data.security.MemoCipher
 import jp.isakado.shiori.data.security.PasswordCipher
+import jp.isakado.shiori.notification.ReminderNotificationScheduler
 import jp.isakado.shiori.ui.memo.MemoScreen
 import jp.isakado.shiori.ui.memo.MemoViewModel
 import jp.isakado.shiori.ui.memo.MemoViewModelFactory
@@ -60,7 +66,9 @@ import jp.isakado.shiori.ui.theme.ShioriTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.text.DateFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -141,6 +149,19 @@ class MainActivity : ComponentActivity() {
                     },
                 )
                 val memoState by memoViewModel.uiState.collectAsState()
+                val reminderState by reminderViewModel.uiState.collectAsState()
+                val reminderNotificationScheduler = remember {
+                    ReminderNotificationScheduler(applicationContext)
+                }
+                LaunchedEffect(
+                    reminderState.isLoading,
+                    reminderState.error,
+                    reminderState.reminders,
+                ) {
+                    if (!reminderState.isLoading && reminderState.error == null) {
+                        reminderNotificationScheduler.sync(reminderState.reminders)
+                    }
+                }
                 var categories by remember {
                     mutableStateOf(loadMemoCategories(applicationContext))
                 }
@@ -169,7 +190,10 @@ class MainActivity : ComponentActivity() {
                             0 -> HomeScreen(
                                 recentMemos = memoState.memos.take(3),
                                 totalMemoCount = memoState.memos.size,
+                                upcomingReminders = selectHomeReminders(reminderState.reminders),
+                                isLoadingReminders = reminderState.isLoading,
                                 onOpenMemos = { selectedTab = 1 },
+                                onOpenReminders = { selectedTab = 3 },
                                 onExport = {
                                     pendingMemoExportJson = buildMemoExportJson(memoState.memos)
                                     val timestamp = SimpleDateFormat(
@@ -219,16 +243,69 @@ private fun loadMemoCategories(context: Context): List<String> {
     return categories.ifEmpty { listOf("その他") }
 }
 
+private fun selectHomeReminders(reminders: List<Reminder>): List<Reminder> {
+    val today = startOfToday()
+    val endOfWindow = Calendar.getInstance().apply {
+        timeInMillis = today
+        add(Calendar.DAY_OF_YEAR, 7)
+    }.timeInMillis
+    val pendingReminders = reminders.filterNot(Reminder::isCompleted)
+    val overdue = pendingReminders
+        .filter { it.dueAt < today }
+        .sortedByDescending(Reminder::dueAt)
+    val upcoming = pendingReminders
+        .filter { it.dueAt >= today && it.dueAt < endOfWindow }
+        .sortedBy(Reminder::dueAt)
+
+    return if (upcoming.isEmpty()) {
+        overdue.take(3)
+    } else {
+        overdue.take(1) + upcoming.take(2)
+    }
+}
+
+private fun startOfToday(): Long =
+    Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun homeReminderDateLabel(context: Context, reminder: Reminder): String {
+    val today = startOfToday()
+    val dueAtStartOfDay = Calendar.getInstance().apply {
+        timeInMillis = reminder.dueAt
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    return when {
+        dueAtStartOfDay < today -> context.getString(R.string.home_reminder_overdue)
+        dueAtStartOfDay == today -> context.getString(R.string.home_reminder_today)
+        else -> context.getString(
+            R.string.home_reminder_due_date,
+            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(reminder.dueAt)),
+        )
+    }
+}
+
 @androidx.compose.runtime.Composable
 private fun HomeScreen(
     recentMemos: List<Memo>,
     totalMemoCount: Int,
+    upcomingReminders: List<Reminder>,
+    isLoadingReminders: Boolean,
     onOpenMemos: () -> Unit,
+    onOpenReminders: () -> Unit,
     onExport: () -> Unit,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -299,6 +376,63 @@ private fun HomeScreen(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.home_upcoming_reminders),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            TextButton(onClick = onOpenReminders) {
+                Text(stringResource(R.string.home_open_reminders))
+            }
+        }
+        when {
+            isLoadingReminders -> CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            upcomingReminders.isEmpty() -> Text(
+                text = stringResource(R.string.home_no_upcoming_reminders),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                upcomingReminders.forEach { reminder ->
+                    Card(
+                        onClick = onOpenReminders,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = reminder.title,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = homeReminderDateLabel(context, reminder),
+                                modifier = Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (reminder.dueAt < startOfToday()) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
             text = stringResource(R.string.home_recent_memos),
             style = MaterialTheme.typography.titleLarge,
@@ -318,11 +452,8 @@ private fun HomeScreen(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(recentMemos, key = { it.id }) { memo ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                recentMemos.forEach { memo ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
