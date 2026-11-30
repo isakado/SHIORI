@@ -98,6 +98,9 @@ class MemoViewModel(
         }
     }
 
+    suspend fun setFavorite(memo: Memo, isFavorite: Boolean): Boolean =
+        save(memo.copy(isFavorite = isFavorite))
+
     suspend fun delete(id: String): Boolean {
         mutableUiState.update { it.copy(isSaving = true, error = null) }
         return try {

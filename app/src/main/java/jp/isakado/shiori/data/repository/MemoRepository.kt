@@ -30,7 +30,12 @@ class MemoRepository(
 ) {
     fun observeMemos(): Flow<List<Memo>> =
         memoDao.observeAll()
-            .map { entities -> entities.map(::decrypt).sortedByDescending(Memo::updatedAt) }
+            .map { entities ->
+                entities.map(::decrypt).sortedWith(
+                    compareByDescending<Memo> { it.isFavorite }
+                        .thenByDescending { it.updatedAt },
+                )
+            }
             .catch { error ->
                 if (error is SQLiteException) {
                     throw MemoStorageException.Database(error)

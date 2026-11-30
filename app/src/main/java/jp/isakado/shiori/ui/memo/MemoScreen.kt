@@ -69,7 +69,10 @@ fun MemoScreen(viewModel: MemoViewModel, categories: List<String>) {
                     memo.category,
                 ).any { it.contains(query, ignoreCase = true) }
             }
-            .sortedByDescending(Memo::updatedAt)
+            .sortedWith(
+                compareByDescending<Memo> { it.isFavorite }
+                    .thenByDescending { it.updatedAt },
+            )
     }
 
     if (selectedMemo == null) {
@@ -150,6 +153,11 @@ fun MemoScreen(viewModel: MemoViewModel, categories: List<String>) {
                             MemoCard(
                                 memo = memo,
                                 onClick = { selectedMemoId = memo.id },
+                                onFavoriteToggle = {
+                                    coroutineScope.launch {
+                                        viewModel.setFavorite(memo, !memo.isFavorite)
+                                    }
+                                },
                             )
                         }
                     }
@@ -166,6 +174,11 @@ fun MemoScreen(viewModel: MemoViewModel, categories: List<String>) {
                 editorOpen = true
             },
             onDelete = { memoPendingDeletion = selectedMemo },
+            onFavoriteToggle = {
+                coroutineScope.launch {
+                    viewModel.setFavorite(selectedMemo, !selectedMemo.isFavorite)
+                }
+            },
         )
     }
 
@@ -232,6 +245,7 @@ fun MemoScreen(viewModel: MemoViewModel, categories: List<String>) {
 private fun MemoCard(
     memo: Memo,
     onClick: () -> Unit,
+    onFavoriteToggle: () -> Unit,
 ) {
     Card(
         onClick = onClick,
@@ -241,13 +255,29 @@ private fun MemoCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = memo.title,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = memo.title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onFavoriteToggle) {
+                    Text(
+                        text = if (memo.isFavorite) {
+                            stringResource(R.string.memo_favorite_mark)
+                        } else {
+                            "☆"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
             if (memo.content.isNotBlank()) {
                 Text(
                     text = memo.content,
@@ -271,6 +301,7 @@ private fun MemoDetailScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onFavoriteToggle: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -314,6 +345,15 @@ private fun MemoDetailScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onFavoriteToggle) {
+                Text(
+                    text = if (memo.isFavorite) {
+                        "${stringResource(R.string.memo_favorite_mark)} ${stringResource(R.string.memo_favorite)}"
+                    } else {
+                        "☆ ${stringResource(R.string.memo_favorite)}"
+                    },
+                )
+            }
             Button(onClick = onEdit) {
                 Text(stringResource(R.string.memo_edit))
             }

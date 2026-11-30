@@ -464,11 +464,23 @@ private fun HomeScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(
-                                text = memo.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = memo.title,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (memo.isFavorite) {
+                                    Text(
+                                        text = stringResource(R.string.memo_favorite_mark),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                            }
                             if (memo.content.isNotBlank()) {
                                 Text(
                                     text = memo.content,
