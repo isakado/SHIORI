@@ -1,5 +1,6 @@
 package jp.isakado.shiori
 
+import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -20,6 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -138,6 +141,9 @@ class MainActivity : ComponentActivity() {
                     },
                 )
                 val memoState by memoViewModel.uiState.collectAsState()
+                var categories by remember {
+                    mutableStateOf(loadMemoCategories(applicationContext))
+                }
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
                 Scaffold(
                     bottomBar = {
@@ -173,10 +179,24 @@ class MainActivity : ComponentActivity() {
                                     memoExportLauncher.launch("shiori-memos-$timestamp.json")
                                 },
                             )
-                            1 -> MemoScreen(memoViewModel)
+                            1 -> MemoScreen(memoViewModel, categories)
                             2 -> PasswordScreen(passwordViewModel)
                             3 -> ReminderScreen(reminderViewModel)
-                            4 -> SettingsScreen()
+                            4 -> SettingsScreen(
+                                categories = categories,
+                                onCategoriesChanged = { updatedCategories ->
+                                    categories = updatedCategories
+                                    getSharedPreferences(
+                                        CATEGORY_PREFERENCES,
+                                        MODE_PRIVATE,
+                                    ).edit()
+                                        .putStringSet(
+                                            CATEGORY_LIST_KEY,
+                                            updatedCategories.toSet(),
+                                        )
+                                        .apply()
+                                },
+                            )
                             else -> PlaceholderScreen(MainTab.entries[selectedTab])
                         }
                     }
@@ -184,6 +204,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private const val CATEGORY_PREFERENCES = "shiori_settings"
+private const val CATEGORY_LIST_KEY = "memo_categories"
+
+private fun loadMemoCategories(context: Context): List<String> {
+    val categories = context.getSharedPreferences(CATEGORY_PREFERENCES, Context.MODE_PRIVATE)
+        .getStringSet(CATEGORY_LIST_KEY, null)
+        .orEmpty()
+        .filter(String::isNotBlank)
+        .distinct()
+        .sorted()
+    return categories.ifEmpty { listOf("その他") }
 }
 
 @androidx.compose.runtime.Composable
@@ -356,8 +389,13 @@ private fun buildMemoExportJson(memos: List<Memo>): String {
 }
 
 @androidx.compose.runtime.Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(
+    categories: List<String>,
+    onCategoriesChanged: (List<String>) -> Unit,
+) {
     val context = LocalContext.current
+    var newCategory by remember { mutableStateOf("") }
+    var categoryError by remember { mutableIntStateOf(0) }
     val versionName = try {
         context.packageManager
             .getPackageInfo(context.packageName, 0)
@@ -391,6 +429,76 @@ private fun SettingsScreen() {
                     text = versionName,
                     style = MaterialTheme.typography.titleMedium,
                 )
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_categories),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = newCategory,
+                onValueChange = {
+                    newCategory = it
+                    categoryError = 0
+                },
+                label = { Text(stringResource(R.string.settings_category_new)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    val normalized = newCategory.trim()
+                    categoryError = when {
+                        normalized.isEmpty() -> R.string.settings_category_error_empty
+                        categories.any { it.equals(normalized, ignoreCase = true) } ->
+                            R.string.settings_category_error_duplicate
+                        else -> 0
+                    }
+                    if (categoryError == 0) {
+                        onCategoriesChanged((categories + normalized).sorted())
+                        newCategory = ""
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.settings_category_add))
+            }
+        }
+        if (categoryError != 0) {
+            Text(
+                text = stringResource(categoryError),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(categories) { category ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(category, modifier = Modifier.weight(1f))
+                        TextButton(
+                            enabled = categories.size > 1,
+                            onClick = {
+                                onCategoriesChanged(categories - category)
+                            },
+                        ) {
+                            Text(stringResource(R.string.settings_category_delete))
+                        }
+                    }
+                }
             }
         }
     }

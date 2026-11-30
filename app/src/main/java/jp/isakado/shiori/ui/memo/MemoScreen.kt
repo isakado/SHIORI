@@ -18,6 +18,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -42,7 +47,7 @@ import java.util.Date
 import java.util.UUID
 
 @Composable
-fun MemoScreen(viewModel: MemoViewModel) {
+fun MemoScreen(viewModel: MemoViewModel, categories: List<String>) {
     val state by viewModel.uiState.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var editorOpen by remember { mutableStateOf(false) }
@@ -167,6 +172,7 @@ fun MemoScreen(viewModel: MemoViewModel) {
     if (editorOpen) {
         MemoEditorDialog(
             memo = editingMemo,
+            categories = categories,
             isSaving = state.isSaving,
             error = state.error,
             onDismiss = {
@@ -319,8 +325,10 @@ private fun MemoDetailScreen(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun MemoEditorDialog(
     memo: Memo?,
+    categories: List<String>,
     isSaving: Boolean,
     error: MemoUiError?,
     onDismiss: () -> Unit,
@@ -328,7 +336,10 @@ private fun MemoEditorDialog(
 ) {
     var title by remember(memo?.id) { mutableStateOf(memo?.title.orEmpty()) }
     var content by remember(memo?.id) { mutableStateOf(memo?.content.orEmpty()) }
-    var category by remember(memo?.id) { mutableStateOf(memo?.category ?: "その他") }
+    var category by remember(memo?.id) {
+        mutableStateOf(memo?.category ?: categories.firstOrNull() ?: "その他")
+    }
+    var categoryMenuExpanded by remember(memo?.id) { mutableStateOf(false) }
     var favorite by remember(memo?.id) { mutableStateOf(memo?.isFavorite ?: false) }
 
     AlertDialog(
@@ -362,13 +373,40 @@ private fun MemoEditorDialog(
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text(stringResource(R.string.memo_category_field)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                ExposedDropdownMenuBox(
+                    expanded = categoryMenuExpanded,
+                    onExpandedChange = { categoryMenuExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.memo_category_field)) },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(
+                                expanded = categoryMenuExpanded,
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = categoryMenuExpanded,
+                        onDismissRequest = { categoryMenuExpanded = false },
+                    ) {
+                        (categories + category).distinct().forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = {
+                                    category = option
+                                    categoryMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = favorite,
