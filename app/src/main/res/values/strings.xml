@@ -154,7 +154,6 @@
     <string name="recipe_no_ingredients">材料はまだ登録されていません。</string>
     <string name="recipe_steps_title">作り方</string>
     <string name="recipe_no_steps">作り方はまだ登録されていません。</string>
-    <string name="recipe_step_value">%1$d. %2$s</string>
     <string name="recipe_note_title">コツ・メモ</string>
     <string name="recipe_back">レシピ一覧へ戻る</string>
     <string name="recipe_edit">編集</string>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -301,7 +302,7 @@ private fun RecipeDetailScreen(
                 Text(stringResource(R.string.recipe_no_ingredients))
             } else {
                 recipe.ingredients.forEach { ingredient ->
-                    Text("・ ${ingredient.name}  ${ingredient.amount}")
+                    Text("${ingredient.name}  ${ingredient.amount}")
                 }
             }
         }
@@ -309,8 +310,8 @@ private fun RecipeDetailScreen(
             if (recipe.steps.isEmpty()) {
                 Text(stringResource(R.string.recipe_no_steps))
             } else {
-                recipe.steps.forEachIndexed { index, step ->
-                    Text(stringResource(R.string.recipe_step_value, index + 1, step))
+                recipe.steps.forEach { step ->
+                    Text(step)
                 }
             }
         }
@@ -363,6 +364,7 @@ private fun RecipeEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         title = {
             Text(stringResource(if (recipe == null) R.string.recipe_add_title else R.string.recipe_edit_title))
         },
